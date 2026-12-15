@@ -9,7 +9,8 @@ For each trimmed audio (<speaker>/<recording>) it saves results/features/<speake
                             the FPGA and to the rate of the FFT encoder (calibrate_theta.py)
     fft: Ed's FFT encoder, run unchanged (128 bands of 172 Hz)
 and a row of numbers per audio in results/features/summary.csv.
-Usage: python extract_features.py [--workers N] <speaker>/<recording> ...   or   --list <file with one key per line>"""
+Usage: python extract_features.py [--workers N] [--carfac-only] <speaker>/<recording> ...   or   --list <file>
+--carfac-only recomputes only the CARFAC features of audios already done (after a new theta), keeping the rest."""
 import csv
 import json
 import os
@@ -131,10 +132,55 @@ def process(key):
     return row
 
 
+def process_carfac(key):
+    """Only the CARFAC part of process(), on an audio already done."""
+    from carfac_events import carfac_bm, integrate_and_fire
+    speaker, name = key.split('/')
+    path = OUT / f'{speaker}_{name}.npz'
+    with np.load(path) as d:
+        data = {k: d[k] for k in d.files}
+    samples, fs = sf.read(root / 'Dataset (Trim)' / speaker / f'{name}_trimmed.wav', dtype='float64')
+    duration = len(samples) / fs
+    n_frames = len(data['speech'])
+    row = {}
+    start = time.time()
+    bm, _ = carfac_bm(samples, fs)
+    t_bm = time.time() - start
+    for label, theta in THETAS.items():
+        start = time.time()
+        a, idx = integrate_and_fire(bm, theta)
+        row[f'{label}_s'] = t_bm + time.time() - start
+        data[f'counts_{label}'], data[f'train_{label}'] = binned(a // 2, idx / fs, 100, n_frames, duration)
+        row[f'{label}_events'] = len(a)
+        row[f'{label}_on'] = int((a % 2 == 0).sum())
+    np.savez_compressed(path, **data)
+    return key, row
+
+
+def main_carfac(keys, workers):
+    summary_path = OUT / 'summary.csv'
+    rows = {r['recording']: r for r in csv.DictReader(open(summary_path))}
+    print(f'{len(keys)} audios: CARFAC only, theta {THETAS}, {workers} worker(s)', flush=True)
+    start = time.time()
+    with ProcessPoolExecutor(workers) as ex:
+        for i, (key, row) in enumerate(ex.map(process_carfac, keys), 1):
+            rows[key].update({k: str(v) for k, v in row.items()})
+            if i % 100 == 0 or i == len(keys):
+                print(f'{i}/{len(keys)} ({time.time() - start:.0f} s)', flush=True)
+                with open(summary_path, 'w', newline='') as f:
+                    writer = csv.DictWriter(f, fieldnames=list(next(iter(rows.values()))))
+                    writer.writeheader()
+                    writer.writerows(rows.values())
+
+
 def main(argv):
     workers = 1
     if argv[:1] == ['--workers']:
         workers, argv = int(argv[1]), argv[2:]
+    if argv[:1] == ['--carfac-only']:
+        argv = argv[1:]
+        keys = [line.strip() for line in open(argv[1]) if line.strip()] if argv[:1] == ['--list'] else argv
+        return main_carfac(keys, workers)
     keys = [line.strip() for line in open(argv[1]) if line.strip()] if argv[:1] == ['--list'] else argv
     OUT.mkdir(parents=True, exist_ok=True)
     done = {p.stem for p in OUT.glob('*.npz')}

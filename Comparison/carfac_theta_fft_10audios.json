@@ -1,0 +1,21 @@
+{
+  "theta": 2.121530016323654,
+  "carfac_events_per_s": 20090.28836718022,
+  "target_events_per_s": 20090.27332221224,
+  "target": "given rate",
+  "audios": [
+    "1/r_0",
+    "2/r_1",
+    "4/r_1",
+    "5/r_1",
+    "6/r_1",
+    "7/r_1",
+    "8/r_1",
+    "9/r_1",
+    "10/r_336",
+    "8/r_408"
+  ],
+  "duration_s": 31.171678004535146,
+  "signal": "BM_hpf (signed)",
+  "lead_in_s": 0.3
+}
