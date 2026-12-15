@@ -8,3 +8,9 @@ Plots/
 *.pyc
 
 Code/okaertool.log
+.venv/
+External/
+Comparison/results/
+local_backup/
+__pycache__/
+*.zip

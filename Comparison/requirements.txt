@@ -1,0 +1,8 @@
+# Python 3.11 (the version pinned by event-based-audio-encoding)
+AERzip==1.0.1
+Bottleneck==1.6.1
+matplotlib==3.11.2
+numba==0.68.1
+numpy==2.4.6
+scipy==1.17.1
+soundfile==0.14.0
