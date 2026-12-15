@@ -14,3 +14,4 @@ Comparison/results/
 local_backup/
 __pycache__/
 *.zip
+!Comparison/figures/*.png
