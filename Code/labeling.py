@@ -36,7 +36,7 @@ def load_model(model_size='small', device='cpu', compute_type='int8'):
 
 
 def transcribe_audio(audio_file, model):
-    segments, _ = model.transcribe(str(audio_file), vad_filter=True, word_timestamps=True)
+    segments, _ = model.transcribe(str(audio_file), language='en', vad_filter=True, word_timestamps=True)  # Detecting the language sometimes gave Welsh
     return [(word.word, word.start, word.end) for segment in segments for word in segment.words]
 
 
@@ -103,7 +103,6 @@ def label_audio(audio_file, model, tokenized_phrases):
     words = clean_words(transcribe_audio(audio_file, model))
     transcription = ' '.join(word for word, _, _ in words)
     match = match_phrase(transcription, tokenized_phrases)
-    recording = RECORDING_NUMBER_RE.match(audio_file.stem)
     content = format_timed_words(words)
     content += f'\n\nTranscription: {transcription if transcription else "(no words)"}'
     if match is None:
@@ -111,7 +110,32 @@ def label_audio(audio_file, model, tokenized_phrases):
     else:
         number, phrase, similarity = match
         content += f'\nMatched phrase: {phrase}\nMatched sentence: {number}\nSimilarity: {similarity:.3f}'
-    if recording:
-        content += f'\nExpected sentence: {int(recording.group(1))} (from the file name)'
     audio_file.with_suffix('.txt').write_text(content.lstrip('\n') + '\n', encoding='utf-8')
     return transcription, match
+
+
+def read_label(txt_file):
+    """Returns (matched sentence number or None, similarity, transcription) of a .txt written by label_audio."""
+    text = Path(txt_file).read_text(encoding='utf-8')
+    number = re.search(r'^Matched sentence: (\d+)$', text, re.MULTILINE)
+    similarity = re.search(r'^Similarity: ([\d.]+)$', text, re.MULTILINE)
+    transcription = re.search(r'^Transcription: (.*)$', text, re.MULTILINE)
+    return (int(number.group(1)) if number else None, float(similarity.group(1)) if similarity else 0.0,
+            transcription.group(1) if transcription else '')
+
+
+def check_folder_labels(folder):
+    """The recordings of a speaker follow the order of sentences.txt, but the first one may be r_0 or r_1, so the usual
+    offset between the recording number and the matched sentence is that of most recordings. Returns that offset and
+    the labels that do not follow it: [(trimmed audio name, matched sentence or None, similarity, transcription)]."""
+    labels = []
+    for txt_file in sorted(Path(folder).rglob('*_trimmed.txt')):
+        recording = RECORDING_NUMBER_RE.match(txt_file.stem)
+        if recording:
+            labels.append((txt_file.stem, int(recording.group(1))) + read_label(txt_file))
+    offsets = [number - recording for _, recording, number, _, _ in labels if number is not None]
+    if not offsets:
+        return None, [(name, number, similarity, text) for name, _, number, similarity, text in labels]
+    offset = max(set(offsets), key=offsets.count)
+    return offset, [(name, number, similarity, text) for name, recording, number, similarity, text in labels
+                    if number is None or number - recording != offset]
