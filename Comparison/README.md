@@ -32,4 +32,5 @@ Adaptations, outside the models themselves:
   before the audio (the notebook starts with the transmitter reservoir full, which gives a burst in the first ~50 ms)
 - The threshold of CARFAC is set from the event rate (`calibrate_theta.py`)
 
-Results go to `results/` (git-ignored).
+Results go to `results/` (git-ignored); the figures of the quality analysis are copied to `figures/` and summarised in
+[RESULTS.md](RESULTS.md).
